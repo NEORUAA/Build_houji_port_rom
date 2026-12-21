@@ -25,7 +25,7 @@ def pack(base, dest, layout):
         raise ValueError(f"houji group exceeds capacity by {used - limit} bytes")
     print(f"Logical partitions: {used} bytes, {limit - used} bytes available")
     args = ["lpmake", "--metadata-size", "65536", "--metadata-slots", "3",
-            "--block-size", "4096", "--virtual-ab", "--sparse", "--output", dest]
+            "--block-size", "4096", "--virtual-ab", "--sparse", "--output", dest / "super.img"]
     for device, capacity in devices.items():
         args.extend(["--device", f"{device}:{capacity}:4096:0"])
     for slot in ("a", "b"):
@@ -40,7 +40,6 @@ def pack(base, dest, layout):
     with tempfile.TemporaryDirectory(dir=dest) as temp:
         for device, capacity in devices.items():
             output = dest / f"{device}.img"
-            (dest / f"super_{device}.img").replace(output)
             expanded = Path(temp) / device
             subprocess.run(["simg2img", output, expanded], check=True)
             if expanded.stat().st_size != capacity:
@@ -54,7 +53,7 @@ def pack(base, dest, layout):
                 if actual.get(f"{name}_{TARGET}") != size or actual.get(f"{name}_{other}") != 0:
                     raise ValueError(f"Incorrect {name} allocation in metadata {slot}")
         for name, path in images.items():
-            subprocess.run(["lpunpack", "-i", Path(temp) / "super_ext", "-p", f"{name}_{TARGET}", raw, temp], check=True)
+            subprocess.run(["lpunpack", "-p", f"{name}_{TARGET}", raw, temp], check=True)
             unpacked = Path(temp) / f"{name}_{TARGET}.img"
             if sha(unpacked) != sha(path):
                 raise ValueError(f"Super round trip failed: {name}")

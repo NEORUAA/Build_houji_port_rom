@@ -134,7 +134,8 @@ def repack(source, extracted, output, changes, removals):
                 tree[parent] = dict(tree[str(Path(parent).parent)])
             tree[path] = dict(tree[parent], mode=stat.S_IFREG | 0o644)
 
-        command = ['mkfs.erofs', '--quiet', '-b4096', '-zlz4hc,9', '-T1230768000',
+        compression = ['-zlz4hc,12', '-C65536'] if output.name == 'product.img' else ['-zlz4hc,9']
+        command = ['mkfs.erofs', '--quiet', '-b4096', *compression, '-T1230768000',
                    '--workers=4', '--tar=f', '--sort=none', output]
         with subprocess.Popen(command, stdin=subprocess.PIPE) as process:
             links = {}

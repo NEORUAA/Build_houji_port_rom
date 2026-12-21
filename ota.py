@@ -138,9 +138,11 @@ def geometry(ota, partitions):
         if key == 9:
             fields = dict(_fields(value))
             devices[fields[1].decode()] = fields[2]
-    if list(devices) != ["super", "super_ext"]:
+    if list(devices) not in (["super"], ["super", "super_ext"]):
         raise ValueError(f"Review changed houji block devices: {devices}")
     group_fields = dict(_fields(group))
     if group_fields[1] != b"qti_dynamic_partitions" or not 0 < group_fields[2] < sum(devices.values()):
         raise ValueError("Unexpected houji partition group")
-    return {"devices": devices, "limit": group_fields[2]}
+    # The OTA may advertise an extension unavailable to bootloader fastboot.
+    capacity = devices["super"]
+    return {"devices": {"super": capacity}, "limit": min(group_fields[2], capacity - 10 * 1024**2)}

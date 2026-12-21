@@ -14,10 +14,10 @@ ORDER = """
 abl xbl xbl_config cpucp_dtb shrm aop aop_config tz devcfg featenabler hyp
 uefi uefisecapp spuservice modem modemfirmware bluetooth dsp keymaster qupfw
 multiimgoem multiimgqti cpucp pdp_cdb soccp_debug soccp_dcd pdp xbl_ramdump
-imagefv pvmfw init_boot idmanager super_ext super vendor_boot dtbo vm-bootsys
+imagefv pvmfw init_boot idmanager super vendor_boot dtbo vm-bootsys
 vbmeta_system vbmeta recovery boot countrycode
 """.split()
-SYSTEM = ("super_ext", "super", "vbmeta_system", "vbmeta")
+SYSTEM = ("super", "vbmeta_system", "vbmeta")
 REQUIRED = {"boot", "init_boot", "vendor_boot", "dtbo", "recovery"}
 ROOT = Path(__file__).resolve().parent
 
@@ -53,7 +53,9 @@ def verify(root):
         with path.open("rb") as stream:
             if hashlib.file_digest(stream, "sha256").hexdigest() != sums.get(name):
                 raise ValueError(f"Checksum mismatch: {name}")
-    for device in ("super", "super_ext"):
+    if set(info["layout"]["devices"]) != {"super"}:
+        raise ValueError("Expected a single-super fastboot package")
+    for device in info["layout"]["devices"]:
         with (root / f"{device}.img").open("rb") as stream:
             magic, major, _, _, _, block, blocks = struct.unpack("<I4HII", stream.read(20))
         if magic != 0xed26ff3a or major != 1 or block * blocks != info["layout"]["devices"][device]:
@@ -88,7 +90,7 @@ def plan(root, info, device, current, mode):
             continue
         if part == "init_boot" and mode == "keep":
             continue
-        target = part if part in ("super", "super_ext") else f"{part}_{slot}"
+        target = part if part == "super" else f"{part}_{slot}"
         actions.append((target, root / image(part, mode)))
     return actions
 

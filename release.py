@@ -49,7 +49,7 @@ cat {package.name}.[0-9][0-9][0-9] > {package.name}
 
 分卷校验见 `SHA256SUMS.txt`。合并后 ZIP 的 SHA-256 为 `{package_hash.hexdigest()}`。
 
-完整解压后，使用 Python 3.11+ 和 Android Platform Tools。Windows 运行 `flash_keep_data.bat`，macOS 和 Linux 运行 `sh flash_keep_data.sh`。同槽默认 `update` 仅更新 super、super_ext 和配套 vbmeta，保留固件和 KernelSU。需要更新固件时按 README 选择 `ksu`、`stock` 或 `keep`。
+完整解压后，使用 Python 3.11+ 和 Android Platform Tools。Windows 运行 `flash_keep_data.bat`，macOS 和 Linux 运行 `sh flash_keep_data.sh`。同槽默认 `update` 仅更新 super 和配套 vbmeta，保留固件和 KernelSU。需要更新固件时按 README 选择 `ksu`、`stock` 或 `keep`。
 """
     return donor, notes
 

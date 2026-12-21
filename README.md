@@ -27,14 +27,14 @@ python3 build.py /path/to/houji.zip /path/to/hongkong.zip
 
 | 文件 | 内容 |
 | --- | --- |
-| super.img、super_ext.img | 同一套动态分区的两张 Android sparse 镜像，必须配套使用 |
+| super.img | 单个 Android sparse 镜像，包含全部逻辑分区 |
 | vbmeta.img、vbmeta_system.img | 本次构建配套的 AVB 校验信息 |
 | build.json | 两包来源、分区字节数、应用清单、功能配置与回滚索引 |
 | firmware-update/ | 底包 OTA 提供的非动态固件及 KernelSU 修补版 init_boot |
 | flash_keep_data.bat、flash_keep_data.sh、flash.py | Windows、macOS、Linux 保数据线刷入口 |
 | SHA256SUMS | 镜像、脚本与构建清单的 SHA-256 |
 
-从 houji 底包 payload 的动态分区元数据读取 super、super_ext 容量和分区组上限。构建按每个镜像加上 AVB 后的大小分配逻辑分区，超过分区组上限时停止。打包后解开 sparse 镜像，读取两份槽位元数据并逐个提取 A 槽分区校验 SHA-256。
+从底包读取物理 super 容量和分区组上限。线刷包仅使用 bootloader 可见的 super，product 使用 64 KiB LZ4HC 压缩簇。构建按每个镜像加上 AVB 后的大小分配逻辑分区，超过分区组上限时停止。打包后解开 sparse 镜像，读取两份槽位元数据并逐个提取 A 槽分区校验 SHA-256。
 
 - system 和 system_ext 来自 hongkong，扩展 SELinux 策略沿用 houji。
 - product 基于 houji 重建。按两份 OTA 的包名、路径、签名、versionCode 和依赖筛选单 APK，直接替换预装文件并移除对应的旧 oat 目录。设备上已有的应用更新可能优先加载。
@@ -61,14 +61,14 @@ python3 flash.py --mode update
 
 | 模式 | 写入范围 |
 | --- | --- |
-| update | 同槽默认模式，只更新 super、super_ext 和配套的两张 vbmeta，保留现有固件和 KernelSU |
+| update | 同槽默认模式，只更新 super 和配套的两张 vbmeta，保留现有固件和 KernelSU |
 | ksu | 更新系统及目标槽固件，使用本次底包修补的 KernelSU LKM 镜像 |
 | stock | 更新系统及目标槽固件，使用原厂 init_boot，原有 Root 会失效 |
 | keep | 同槽更新系统及固件，跳过 init_boot，适用于现有补丁与目标内核兼容的设备 |
 
 构建从签名 OTA 获取物理分区清单，从 boot 内核识别 KMI，使用 ksud 修补同一底包的 init_boot。新增未知分区或无法识别内核时会停止构建，待核对兼容性。包内两张 vbmeta 来自本次移植签名。官方线刷包独有的分区镜像不会从其他版本补入。
 
-线刷只读取机型和当前槽位，不比较手机现有版本。当前包从 A 槽启动。从 B 槽刷入时选择 ksu 或 stock，脚本写入目标槽并在成功后切槽。重写共享 super 和 super_ext 会覆盖原 B 槽逻辑分区。脚本保留 userdata 和 metadata。跨版本刷写前请自行确认固件和防回滚兼容性。写入失败时保持 fastboot 连接，排除错误后重试。
+线刷只读取机型和当前槽位，不比较手机现有版本。当前包从 A 槽启动。从 B 槽刷入时选择 ksu 或 stock，脚本写入目标槽并在成功后切槽。重写共享 super 会覆盖原 B 槽逻辑分区。脚本保留 userdata 和 metadata。跨版本刷写前请自行确认固件和防回滚兼容性。写入失败时保持 fastboot 连接，排除错误后重试。
 
 旧版线刷包可在仓库目录运行新版脚本，保留解压目录中的原始文件以供校验。
 
