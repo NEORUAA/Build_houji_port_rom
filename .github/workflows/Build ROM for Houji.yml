@@ -1,58 +1,59 @@
-﻿name: Build ROM for Houji
+name: Build ROM for Houji
 on:
   workflow_dispatch:
     inputs:
-      URL:
-        description: "移植包下载地址"
-        required: true
-        default: 'https://bkt-sgp-miui-ota-update-alisgp.oss-ap-southeast-1.aliyuncs.com/OS1.0.9.0.UNACNXM/miui_AURORA_OS1.0.9.0.UNACNXM_53b6a43c0e_14.0.zip'
       VENDOR_URL:
-        description: "底包下载地址"
+        description: Public HTTPS URL for houji full OTA
         required: true
-        default: 'https://bkt-sgp-miui-ota-update-alisgp.oss-ap-southeast-1.aliyuncs.com/OS1.0.36.0.UNCCNXM/miui_HOUJI_OS1.0.36.0.UNCCNXM_54ab2de231_14.0.zip'
+        type: string
+      URL:
+        description: Public HTTPS URL for hongkong full OTA
+        required: true
+        type: string
+
+permissions:
+  contents: write
 
 jobs:
   build:
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
+    timeout-minutes: 90
     steps:
-      - name: 最大化构建环境
-        uses: easimon/maximize-build-space@master
+      - uses: actions/checkout@v4
         with:
-          swap-size-mb: 8192
-          root-reserve-mb: 4096
-          temp-reserve-mb: 4096
-          remove-dotnet: 'true'
-          remove-android: 'true'
-          remove-haskell: 'true'
-      - name: 检出仓库文件
-        uses: actions/checkout@main
-      - name: 构建 ROM
+          persist-credentials: false
+      - name: Prepare ephemeral runner
         run: |
-          sudo bash "$GITHUB_WORKSPACE"/make.sh ${{ github.event.inputs.URL }} ${{ github.event.inputs.VENDOR_URL }} $GITHUB_ENV $GITHUB_WORKSPACE
-      - name: 处理 ROM
+          sudo rm -rf /usr/share/dotnet /usr/local/lib/android/sdk/{emulator,platforms,system-images,ndk} /opt/ghc /usr/local/share/boost /opt/hostedtoolcache/CodeQL
+          df -h .
+          sudo apt-get update
+          sudo apt-get install -y lz4 liblz4-dev libuuid1 uuid-dev libtool autoconf automake libselinux1-dev libattr1-dev
+          curl -fsSL https://github.com/ssut/payload-dumper-go/releases/download/2.1.0/payload-dumper-go_2.1.0_linux_amd64.tar.gz -o dumper.tar.gz
+          echo 'bbbb53a71955c69272afdef7bc7e83a1bb1770f453d0c21dcaf61a3ba0463c11  dumper.tar.gz' | sha256sum -c
+          tar -xzf dumper.tar.gz
+          sudo install payload-dumper-go /usr/local/bin/
+          curl -fsSL https://github.com/sekaiacg/lptools/releases/download/lptools-260109/lptools-260109-Linux_x86_64.zip -o lp.zip
+          echo '9a72f2fbd04706f856be7264ffca6e0ecf9c23431a5cc815aa31634b76c5d7d5  lp.zip' | sha256sum -c
+          unzip -q lp.zip -d lp
+          sudo install lp/{lpmake,lpdump,lpunpack,simg2img} /usr/local/bin/
+          curl -fsSL --retry 3 https://github.com/tiann/KernelSU/releases/download/v3.3.2/ksud-x86_64-unknown-linux-musl -o ksud
+          echo 'a9c4fffe1750e13e7f354fa68f59b70ca6c63c3e2c507a6e335fa5658a775b28  ksud' | sha256sum -c
+          sudo install ksud /usr/local/bin/
+          git clone https://github.com/erofs/erofs-utils.git "$RUNNER_TEMP/erofs"
+          cd "$RUNNER_TEMP/erofs"
+          git checkout f36cadb5c563995ab3aa8572a60ed6b721b9557d
+          ./autogen.sh
+          ./configure
+          make -j2
+          sudo make install
+          sudo ldconfig
+      - name: Download and build images
+        env:
+          BASE_URL: ${{ inputs.VENDOR_URL }}
+          DONOR_URL: ${{ inputs.URL }}
         run: |
-          mkdir -p "$GITHUB_WORKSPACE"/GithubRelease
-          cd "$GITHUB_WORKSPACE"/GithubRelease
-          sudo split -b 1536M -d "$GITHUB_WORKSPACE"/zip/${{ env.rom_name }} ${{ env.rom_name }}
-          cd "$GITHUB_WORKSPACE"
-          touch file.log
-          echo -e "底包版本: ${{ env.vendor_os_version }}\n底包安全补丁版本: ${{ env.vendor_security_patch }}\n底包基线版本: ${{ env.vendor_base_line}}\n\n移植包版本: ${{ env.port_os_version }}\n移植包安全补丁版本: ${{ env.port_security_patch }}\n移植包基线版本: ${{ env.port_base_line }}" > file.log
-      - name: 上传到 Github Release
-        uses: ncipollo/release-action@main
-        with:
-          artifacts: ${{ github.workspace }}/GithubRelease/*
-          name: ${{ env.port_os_version }}
-          tag: ${{ env.port_os_version }}
-          bodyFile: "${{ github.workspace }}/file.log"
-          allowUpdates: true
-          artifactErrorsFailBuild: true
-      - name: 上传到 Oracle S3
-        if: github.repository == 'YuKongA/Build_houji_port_rom'
-        run: |
-          sudo -v ; curl https://rclone.org/install.sh | sudo bash
-          mkdir -p ~/.config/rclone/
-          echo ${{ secrets.confbase64 }} > base64.txt
-          base64 --decode base64.txt > ~/.config/rclone/rclone.conf
-          rclone delete kr:/public-bucket/houji
-          rclone mkdir kr:/public-bucket/houji
-          rclone copy -P "$GITHUB_WORKSPACE"/zip/${{ env.rom_name }} kr:/public-bucket/houji
+          bash make.sh "$DONOR_URL" "$BASE_URL" "$GITHUB_ENV" "$GITHUB_WORKSPACE"
+      - name: Publish verified release volumes
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: python3 -u release.py
